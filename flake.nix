@@ -1,21 +1,12 @@
 {
   description = "Tasmota HomeKit Bridge - Control Tasmota plugs via HomeKit";
 
-  inputs = {
-    nixpkgs.url = "nixpkgs/nixpkgs-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
-    flake-checks.url = "github:kradalby/flake-checks";
-    flake-checks.inputs.nixpkgs.follows = "nixpkgs";
-  };
-
+  # Inputs are tack pins (.tack/pins.toml); `tack update` moves them.
   outputs =
-    {
-      self,
-      nixpkgs,
-      flake-utils,
-      flake-checks,
-    }:
+    { self, ... }@args:
     let
+      inputs = (import ./.tack) { overrides = args.tackOverrides or { }; };
+      inherit (inputs) nixpkgs flake-utils kranix;
       # Rebuild the Go dev tools against the latest Go so the formatter and
       # linters can parse the language version go.mod targets. A gofumpt built
       # against an older Go rejects newer syntax outright, and goimports ships
@@ -30,7 +21,9 @@
         };
       };
     in
-    flake-utils.lib.eachDefaultSystem (
+    # eachDefaultSystem still lists x86_64-darwin, which nixpkgs 26.11 dropped:
+    # evaluating any output for it throws.
+    flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (
       system:
       let
         pkgs = import nixpkgs {
@@ -40,7 +33,7 @@
 
         go = pkgs.go_latest;
 
-        fc = flake-checks.lib;
+        kn = kranix.lib;
         common = {
           inherit pkgs;
           root = ./.;
@@ -80,9 +73,9 @@
         };
 
         # Package definition
-        packages.default = fc.goBuild common;
+        packages.default = kn.goBuild common;
 
-        formatter = fc.formatter common;
+        formatter = kn.formatter common;
 
         # Alias for the package
         packages.tasmota-homekit = self.packages.${system}.default;
@@ -140,10 +133,10 @@
         };
 
         checks = {
-          build = fc.goBuild common;
-          gotest = fc.goTest common;
-          golangci-lint = fc.goLint common;
-          formatting = fc.goFormat common;
+          build = kn.goBuild common;
+          gotest = kn.goTest common;
+          golangci-lint = kn.goLint common;
+          formatting = kn.goFormat common;
         }
         // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           module-test = import ./nix/test.nix { inherit pkgs system self; };
