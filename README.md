@@ -206,7 +206,7 @@ The service uses [kra/web](https://github.com/kradalby/kra) to provide seamless 
 
 ```
 services.tasmota-homekit.enable             # Enable the service
-services.tasmota-homekit.package            # Package derivation (defaults to pkgs.tasmota-homekit)
+services.tasmota-homekit.package            # Package derivation (defaults to this flake's build)
 services.tasmota-homekit.environmentFile    # Path to file containing TASMOTA_HOMEKIT_* values
 services.tasmota-homekit.environment        # Attrset of extra TASMOTA_HOMEKIT_* overrides
 services.tasmota-homekit.ports.hap          # HAP port (default 8080)

@@ -1,24 +1,36 @@
 {
   description = "Tasmota HomeKit Bridge - Control Tasmota plugs via HomeKit";
 
-  # Inputs are tack pins (.tack/pins.toml); `tack update` moves them.
+  # Pins live in .tack/pins.toml; `tack update` moves them. These placeholders
+  # only let a plain flake `follows` a pin (manic-systems/tack#260).
+  inputs = {
+    empty = {
+      url = "file+https://raw.githubusercontent.com/NixOS/nixpkgs/619c39f6eac5d1ed6b8f073a9414baf7034b2356/nixos/tests/empty-file";
+      flake = false;
+    };
+    nixpkgs.follows = "empty";
+    go.follows = "empty";
+    flake-utils.follows = "empty";
+  };
+
   outputs =
     { self, ... }@args:
     let
-      inputs = (import ./.tack) { overrides = args.tackOverrides or { }; };
+      inputs = (import ./.tack) {
+        overrides = args.tackOverrides or { };
+        flakeInputs = args;
+      };
       inherit (inputs) nixpkgs flake-utils kranix;
-      # Rebuild the Go dev tools against the latest Go so the formatter and
-      # linters can parse the language version go.mod targets. A gofumpt built
-      # against an older Go rejects newer syntax outright, and goimports ships
-      # wrapped with a `go` on PATH that must be at least the go.mod directive
-      # or GOTOOLCHAIN=auto tries to fetch a toolchain from inside the
-      # network-less treefmt sandbox.
-      goToolsOverlay = _: prev: {
-        gofumpt = prev.gofumpt.override { buildGoModule = prev.buildGoLatestModule; };
-        gotools = prev.gotools.override {
-          buildGoModule = prev.buildGoLatestModule;
-          go = prev.go_latest;
-        };
+      kn = kranix.lib;
+      # The one build, on whichever nixpkgs it is given, so the overlay,
+      # packages, module default and checks are one derivation.
+      callApp = pkgs: kn.callGoApp pkgs inputs.go ./package.nix { };
+      common = {
+        root = ./.;
+        pname = "tasmota-homekit";
+        # nixpkgs lags Go releases; kranix builds Go and the tools from this.
+        goSource = inputs.go;
+        embedDirs = [ ./assets ];
       };
     in
     # eachDefaultSystem still lists x86_64-darwin, which nixpkgs 26.11 dropped:
@@ -26,38 +38,26 @@
     flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (
       system:
       let
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ goToolsOverlay ];
+        pkgs = nixpkgs.legacyPackages.${system};
+        package = callApp pkgs;
+        c = common // {
+          inherit pkgs package;
+          inherit (package) vendorHash;
         };
-
-        go = pkgs.go_latest;
-
-        kn = kranix.lib;
-        common = {
-          inherit pkgs;
-          root = ./.;
-          pname = "tasmota-homekit";
-          version = self.rev or "dev";
-          vendorHash = "sha256-D/K6Lrq1DiyREqkOo7S27wJcLznGd+J6iEl15oWqPNg=";
-          goPkg = go;
-          embedDirs = [ ./assets ];
-          # main_test.go reads this fixture by relative path.
-          extraSrc = [ ./plugs.hujson.example ];
-        };
-
+        tools = kn.goDevTools c;
+        inherit (tools) go;
       in
       {
         # Development shell
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
-            go
-            golangci-lint
-            gopls
-            gotools
-            gofumpt
-            go-tools
-            delve
+            tools.go
+            tools.golangci-lint
+            tools.gopls
+            tools.gotools
+            tools.gofumpt
+            tools.go-tools
+            tools.delve
 
             # Nix tooling
             nixfmt
@@ -72,10 +72,9 @@
           ];
         };
 
-        # Package definition
-        packages.default = kn.goBuild common;
+        packages.default = package;
 
-        formatter = kn.formatter common;
+        formatter = kn.formatter c;
 
         # Alias for the package
         packages.tasmota-homekit = self.packages.${system}.default;
@@ -100,7 +99,7 @@
               pkgs.writeShellScript "lint" ''
                 set -euo pipefail
                 echo "Running golangci-lint..."
-                ${pkgs.golangci-lint}/bin/golangci-lint run ./...
+                ${tools.golangci-lint}/bin/golangci-lint run ./...
               ''
             );
           };
@@ -133,20 +132,17 @@
         };
 
         checks = {
-          build = kn.goBuild common;
-          gotest = kn.goTest common;
-          golangci-lint = kn.goLint common;
-          formatting = kn.goFormat common;
+          build = package;
+          golangci-lint = kn.goLint c;
+          formatting = kn.goFormat c;
         }
         // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          module-test = import ./nix/test.nix { inherit pkgs system self; };
+          module-test = import ./nix/test.nix { inherit pkgs self; };
         };
       }
     )
     // {
-      nixosModules.default = import ./nix/module.nix;
-      overlays.default = final: prev: {
-        tasmota-homekit = self.packages.${final.stdenv.hostPlatform.system}.default;
-      };
+      nixosModules.default = import ./nix/module.nix callApp;
+      overlays.default = final: _: { tasmota-homekit = callApp final; };
     };
 }
