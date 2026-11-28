@@ -1,6 +1,5 @@
 {
   pkgs,
-  system,
   self,
 }:
 
@@ -23,7 +22,6 @@ pkgs.testers.runNixOSTest {
 
     services.tasmota-homekit = {
       enable = true;
-      package = self.packages.${system}.default;
       plugsConfig = "/etc/tasmota-homekit/plugs.hujson";
       openFirewall = true;
     };

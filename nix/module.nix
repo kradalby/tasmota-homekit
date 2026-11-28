@@ -1,3 +1,5 @@
+# callApp: the flake's builder, so the default package is built on the host's pkgs.
+callApp:
 {
   config,
   lib,
@@ -25,6 +27,8 @@ in
 
     package = mkOption {
       type = types.package;
+      default = callApp pkgs;
+      defaultText = literalMD "tasmota-homekit built with this flake's pinned Go";
       description = "The tasmota-homekit package to run.";
     };
 
