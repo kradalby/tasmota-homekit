@@ -17,7 +17,7 @@ buildGoModule (finalAttrs: {
       (lib.fileset.fileFilter (f: f.hasExt "go") ./.)
     ];
   };
-  vendorHash = "sha256-YrabokEdVkQvyHhv1GMCGPCzP/izhPE/gCNeZGoiYng=";
+  vendorHash = "sha256-4ix5HtNIvqsoCmTxoC0XIU8oAkv8wkSsS+oVP1TSKqw=";
   ldflags = [ "-X github.com/kradalby/tasmota-homekit.version=${finalAttrs.version}" ];
   meta.mainProgram = "tasmota-homekit";
 })

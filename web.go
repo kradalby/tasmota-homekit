@@ -2,7 +2,7 @@ package tasmotahomekit
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +16,8 @@ import (
 
 	"github.com/chasefleming/elem-go"
 	"github.com/chasefleming/elem-go/attrs"
+	"github.com/kradalby/kra/assets"
+	"github.com/kradalby/kra/htmx"
 	"github.com/kradalby/kra/web"
 	"tailscale.com/util/eventbus"
 
@@ -23,11 +25,11 @@ import (
 	"github.com/kradalby/tasmota-homekit/plugs"
 )
 
-//go:embed assets/style.css
-var cssContent string
+//go:embed assets
+var assetFS embed.FS
 
-//go:embed assets/script.js
-var jsContent string
+// htmxJS is vendored so the LAN UI works without internet.
+const htmxJS = "htmx-4.0.2.min.js"
 
 type plugStateProvider interface {
 	Snapshot() map[string]struct {
@@ -60,6 +62,7 @@ type WebServer struct {
 	sseClientsMu     sync.RWMutex
 	hapPin           string
 	qrCode           string
+	static           *assets.Set
 
 	// done is closed by Close to wake handlers that outlive the server.
 	done      chan struct{}
@@ -71,6 +74,11 @@ func NewWebServer(logger *slog.Logger, plugProvider plugStateProvider, controlle
 	client, err := bus.Client(events.ClientWeb)
 	if err != nil {
 		panic(fmt.Sprintf("failed to create web client: %v", err))
+	}
+
+	static, err := assets.New(assetFS, assets.Config{Prefix: "/static/", Roots: []string{"assets"}})
+	if err != nil {
+		panic(fmt.Sprintf("failed to load assets: %v", err))
 	}
 
 	return &WebServer{
@@ -87,6 +95,7 @@ func NewWebServer(logger *slog.Logger, plugProvider plugStateProvider, controlle
 		sseClients:       make(map[chan events.StateUpdateEvent]struct{}),
 		hapPin:           hapPin,
 		qrCode:           qrCode,
+		static:           static,
 		done:             make(chan struct{}),
 	}
 }
@@ -101,6 +110,7 @@ func (ws *WebServer) registerRoutes(mux interface{ Handle(string, http.Handler) 
 	mux.Handle("/health", http.HandlerFunc(ws.HandleHealth))
 	mux.Handle("/qrcode", http.HandlerFunc(ws.HandleQRCode))
 	mux.Handle("/debug/eventbus", http.HandlerFunc(ws.HandleEventBusDebug))
+	mux.Handle("GET /static/", ws.static.Handler())
 }
 
 // LogEvent adds an event to the log
@@ -258,11 +268,9 @@ func (ws *WebServer) renderPage(title string, content elem.Node) string {
 			elem.Meta(attrs.Props{attrs.Charset: "utf-8"}),
 			elem.Meta(attrs.Props{attrs.Name: "viewport", attrs.Content: "width=device-width, initial-scale=1"}),
 			elem.Title(attrs.Props{}, elem.Text(title)),
-			elem.Script(attrs.Props{
-				attrs.Src: "https://unpkg.com/htmx.org@2.0.4",
-			}),
-			elem.Style(attrs.Props{}, elem.Text(cssContent)),
-			elem.Script(attrs.Props{}, elem.Raw(jsContent)),
+			elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: ws.static.URL("style.css")}),
+			elem.Script(attrs.Props{attrs.Src: ws.static.URL(htmxJS)}),
+			elem.Script(attrs.Props{attrs.Src: ws.static.URL("script.js")}),
 		),
 		elem.Body(attrs.Props{}, content),
 	)
@@ -354,11 +362,11 @@ func (ws *WebServer) renderPlugCard(plugID string, info plugs.Plug, state plugs.
 	}
 
 	cardChildren = append(cardChildren, elem.Form(
-		attrs.Props{
-			"hx-post":   "/toggle/" + plugID,
-			"hx-target": "#plug-" + plugID,
-			"hx-swap":   "outerHTML",
-		},
+		htmx.HX{
+			Post:   "/toggle/" + plugID,
+			Target: "#plug-" + plugID,
+			Swap:   "outerHTML",
+		}.Apply(nil),
 		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "action", attrs.Value: buttonAction, "data-role": "action-input"}),
 		elem.Button(
 			attrs.Props{attrs.Type: "submit", attrs.Class: buttonClass, "data-role": "toggle-button"},
@@ -477,8 +485,14 @@ func (ws *WebServer) HandleIndex(w http.ResponseWriter, r *http.Request) {
 
 // HandleToggle handles plug toggle requests
 func (ws *WebServer) HandleToggle(w http.ResponseWriter, r *http.Request) {
+	// htmx 4 swaps error bodies; without this a failure replaces the card.
+	fail := func(msg string, code int) {
+		w.Header().Set("HX-Reswap", "none")
+		http.Error(w, msg, code)
+	}
+
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		fail("Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -488,13 +502,13 @@ func (ws *WebServer) HandleToggle(w http.ResponseWriter, r *http.Request) {
 
 	plug, state, exists := ws.plugProvider.Plug(plugID)
 	if !exists {
-		http.Error(w, "Plug not found", http.StatusNotFound)
+		fail("Plug not found", http.StatusNotFound)
 		return
 	}
 
 	// Check if plug is enabled for Web
 	if plug.Web != nil && !*plug.Web {
-		http.Error(w, "Plug not available on web", http.StatusNotFound)
+		fail("Plug not available on web", http.StatusNotFound)
 		return
 	}
 
@@ -503,14 +517,14 @@ func (ws *WebServer) HandleToggle(w http.ResponseWriter, r *http.Request) {
 
 	if err := ws.controller.SetPower(r.Context(), plugID, on); err != nil {
 		ws.logger.Error("Failed to set power", "plug_id", plugID, "error", err)
-		http.Error(w, "Failed to set power", http.StatusInternalServerError)
+		fail("Failed to set power", http.StatusInternalServerError)
 		return
 	}
 
 	ws.LogEvent(fmt.Sprintf("Web UI: Toggle %s → %v", plugID, on))
 
 	// If HTMX request, return partial HTML
-	if r.Header.Get("HX-Request") == "true" {
+	if htmx.IsRequest(r) {
 		// Fetch updated state immediately
 		if updatedPlug, updatedState, ok := ws.plugProvider.Plug(plugID); ok {
 			plug = updatedPlug
