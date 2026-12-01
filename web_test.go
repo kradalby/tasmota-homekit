@@ -180,6 +180,7 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/health", http.StatusOK, "application/json", `"status":"ok"`},
 		{http.MethodGet, "/qrcode", http.StatusOK, "text/plain", "00102003"},
 		{http.MethodGet, "/debug/eventbus", http.StatusOK, "text/html", "EventBus Debug"},
+		{http.MethodGet, "/static/" + htmxJS, http.StatusOK, "text/javascript", "htmx"},
 		// The index refreshes every plug; a browser's favicon request or any
 		// other unknown path must not.
 		{http.MethodGet, "/favicon.ico", http.StatusNotFound, "", ""},
@@ -249,6 +250,8 @@ func TestHandleToggle(t *testing.T) {
 				assert.Contains(t, rec.Body.String(), `id="plug-plug-1"`, "htmx gets the card back")
 			case http.StatusSeeOther:
 				assert.Equal(t, "/", rec.Header().Get("Location"))
+			default:
+				assert.Equal(t, "none", rec.Header().Get("HX-Reswap"), "error must not replace the card")
 			}
 		})
 	}
