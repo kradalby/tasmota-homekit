@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1" name="viewport">
+<title>EventBus Debug</title>
+<link href="/static/style.css?v=HASH" rel="stylesheet">
+<script src="/static/htmx-4.0.2.min.js?v=HASH">
+</script>
+<script src="/static/script.js?v=HASH">
+</script>
+</head>
+<body>
+<div>
+<h1>EventBus Debug</h1>
+<p>Connected SSE clients: 0</p>
+<table border="1" cellpadding="4" cellspacing="0">
+<tr>
+<th>Plug ID</th>
+<th>Name</th>
+<th>On</th>
+<th>Last Updated</th>
+<th>Last Seen</th>
+<th>Connection</th>
+</tr>
+<tr>
+<td>lamp</td>
+<td>Lamp</td>
+<td>false</td>
+<td>1999-12-31T23:59:55Z</td>
+<td>0001-01-01T00:00:00Z</td>
+<td>Never seen</td>
+</tr>
+<tr>
+<td>metered</td>
+<td>Metered</td>
+<td>true</td>
+<td>1999-12-31T23:59:55Z</td>
+<td>1999-12-31T23:59:55Z</td>
+<td>Last seen: 5s ago</td>
+</tr>
+<tr>
+<td>plug-1</td>
+<td>Test Plug</td>
+<td>false</td>
+<td>1999-12-31T23:59:55Z</td>
+<td>0001-01-01T00:00:00Z</td>
+<td>Never seen</td>
+</tr>
+</table>
+<h2>Component Status</h2>
+<table border="1" cellpadding="4" cellspacing="0">
+<tr>
+<th>Component</th>
+<th>Status</th>
+<th>Updated</th>
+<th>Error</th>
+</tr>
+</table>
+</div>
+</body>
+</html>

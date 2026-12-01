@@ -12,6 +12,7 @@ buildGoModule (finalAttrs: {
       ./go.mod
       ./go.sum
       ./assets
+      ./testdata
       # main_test.go reads this fixture by relative path.
       ./plugs.hujson.example
       (lib.fileset.fileFilter (f: f.hasExt "go") ./.)
