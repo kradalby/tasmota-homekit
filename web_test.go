@@ -17,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kradalby/kra/golden"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/kradalby/tasmota-homekit/events"
@@ -114,6 +115,9 @@ func newTestWebServer(t *testing.T) (*WebServer, *fakePlugProvider, *mockPlugCon
 
 	t.Cleanup(func() {
 		ws.Close()
+		if err := bus.Close(); err != nil {
+			t.Errorf("closing bus: %v", err)
+		}
 	})
 
 	return ws, provider, controller, bus
@@ -255,6 +259,28 @@ func TestHandleToggle(t *testing.T) {
 			}
 		})
 	}
+}
+
+// synctest fixes the clock, which the "Last seen ... ago" text reads.
+func TestPagesGolden(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ws, provider, _, _ := newTestWebServer(t)
+		at := time.Now().Add(-5 * time.Second)
+		addPlug(provider, plugs.Plug{ID: "plug-1", Name: "Test Plug"}, plugs.State{Name: "Test Plug", LastUpdated: at})
+		addPlug(provider, plugs.Plug{
+			ID: "metered", Name: "Metered", Features: &plugs.PlugFeatures{PowerMonitoring: true},
+		}, plugs.State{Name: "Metered", On: true, Power: 12.3, Voltage: 230, Current: 0.05, Energy: 1.5, LastUpdated: at, LastSeen: at})
+		addPlug(provider, plugs.Plug{ID: "lamp", Name: "Lamp", Type: "bulb"}, plugs.State{Name: "Lamp", LastUpdated: at})
+
+		for name, h := range map[string]http.HandlerFunc{
+			"index":    ws.HandleIndex,
+			"eventbus": ws.HandleEventBusDebug,
+		} {
+			rec := httptest.NewRecorder()
+			h(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+			golden.HTML(t, name, rec.Body.String())
+		}
+	})
 }
 
 func TestHandleIndexHidesWebDisabledPlugs(t *testing.T) {

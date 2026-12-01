@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1" name="viewport">
+<title>Tasmota HomeKit</title>
+<link href="/static/style.css?v=HASH" rel="stylesheet">
+<script src="/static/htmx-4.0.2.min.js?v=HASH">
+</script>
+<script src="/static/script.js?v=HASH">
+</script>
+</head>
+<body>
+<div>
+<h1>Tasmota HomeKit Bridge</h1>
+<p>Managing 3 plugs</p>
+<details class="homekit-banner">
+<summary>
+<span class="homekit-summary-title">HomeKit Pairing</span>
+<span class="homekit-summary-caption">Tap to reveal setup PIN &amp; QR code</span>
+</summary>
+<div class="homekit-banner-content">
+<div class="homekit-pin">
+<span class="homekit-pin-label">Setup PIN</span>
+<span class="homekit-pin-value">00102003</span>
+</div>
+<div class="qr-code-block">
+<pre class="qr-code">QR</pre>
+</div>
+<p class="homekit-instructions">Scan the QR code from the Home app or camera on your iPhone/iPad.</p>
+<p class="homekit-instructions">Home app → Add Accessory → More Options → Select "Tasmota Bridge".</p>
+<a class="homekit-link" href="/qrcode">Open standalone QR view</a>
+</div>
+</details>
+<div class="plugs-grid">
+<div class="plug off" data-plug-id="lamp" id="plug-lamp">
+<div class="plug-header">
+<div class="plug-icon">💡</div>
+<div class="plug-info">
+<div class="plug-name">Lamp</div>
+<div class="plug-status">
+<div data-role="status-label">Status: OFF</div>
+<div class="text-sm text-gray-500" data-role="last-updated">Last updated: 23:59:55</div>
+</div>
+<div class="connection-status">
+<span class="connection-indicator disconnected" data-role="connection-indicator">
+</span>
+<span data-role="connection-text">Never seen</span>
+</div>
+</div>
+</div>
+<form hx-post="/toggle/lamp" hx-swap="outerHTML" hx-target="#plug-lamp">
+<input data-role="action-input" name="action" type="hidden" value="on">
+<button class="on" data-role="toggle-button" type="submit">Turn On</button>
+</form>
+</div>
+<div class="plug on" data-plug-id="metered" id="plug-metered">
+<div class="plug-header">
+<div class="plug-icon">🔌</div>
+<div class="plug-info">
+<div class="plug-name">Metered</div>
+<div class="plug-status">
+<div data-role="status-label">Status: ON</div>
+<div class="text-sm text-gray-500" data-role="last-updated">Last updated: 23:59:55</div>
+</div>
+<div class="connection-status">
+<span class="connection-indicator connected" data-role="connection-indicator">
+</span>
+<span data-role="connection-text">Last seen: 5s ago</span>
+</div>
+</div>
+</div>
+<div class="electrical-stats">
+<div class="stat-item">
+<span class="stat-label">Power:</span>
+<span class="stat-value" data-role="power-value">12.3 W</span>
+</div>
+<div class="stat-item">
+<span class="stat-label">Voltage:</span>
+<span class="stat-value" data-role="voltage-value">230.0 V</span>
+</div>
+<div class="stat-item">
+<span class="stat-label">Current:</span>
+<span class="stat-value" data-role="current-value">0.05 A</span>
+</div>
+<div class="stat-item">
+<span class="stat-label">Energy:</span>
+<span class="stat-value" data-role="energy-value">1.500 kWh</span>
+</div>
+</div>
+<form hx-post="/toggle/metered" hx-swap="outerHTML" hx-target="#plug-metered">
+<input data-role="action-input" name="action" type="hidden" value="off">
+<button class="off" data-role="toggle-button" type="submit">Turn Off</button>
+</form>
+</div>
+<div class="plug off" data-plug-id="plug-1" id="plug-plug-1">
+<div class="plug-header">
+<div class="plug-icon">🔌</div>
+<div class="plug-info">
+<div class="plug-name">Test Plug</div>
+<div class="plug-status">
+<div data-role="status-label">Status: OFF</div>
+<div class="text-sm text-gray-500" data-role="last-updated">Last updated: 23:59:55</div>
+</div>
+<div class="connection-status">
+<span class="connection-indicator disconnected" data-role="connection-indicator">
+</span>
+<span data-role="connection-text">Never seen</span>
+</div>
+</div>
+</div>
+<form hx-post="/toggle/plug-1" hx-swap="outerHTML" hx-target="#plug-plug-1">
+<input data-role="action-input" name="action" type="hidden" value="on">
+<button class="on" data-role="toggle-button" type="submit">Turn On</button>
+</form>
+</div>
+</div>
+<div class="events">
+<h2>Recent Events</h2>
+<div>
+</div>
+</div>
+</div>
+</body>
+</html>
