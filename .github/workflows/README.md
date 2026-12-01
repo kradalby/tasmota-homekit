@@ -28,8 +28,7 @@ Every job:
 - Installs Nix via `NixOS/nix-installer-action` and warms the Nix store cache via `Mic92/hestia`.
 
 A workflow-level default shell (`nix develop --command bash`) runs every step
-inside the flake devShell, so tools are available without a per-step prefix. A
-scheduled `gc.yml` workflow garbage-collects the hestia cache daily.
+inside the flake devShell, so tools are available without a per-step prefix.
 
 ## Local Parity
 
