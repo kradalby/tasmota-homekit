@@ -274,6 +274,8 @@ func Main() {
 		web.WithStdLogger(log.New(os.Stdout, "kraweb: ", log.LstdFlags)),
 		web.WithLogger(logger),
 		web.WithTailscaleStateDir(cfg.TailscaleStateDir),
+		// /toggle changes state; a rebound DNS name must not reach it.
+		web.WithTailnetHostCheck(),
 	}
 
 	enableTailscale := cfg.TailscaleAuthKey != ""
@@ -297,8 +299,12 @@ func Main() {
 
 	webServer.registerRoutes(kraWeb)
 
-	// Setup debug handlers with tsweb.Debugger
 	SetupDebugHandlers(kraWeb, hapManager)
+	// Nil without tsnet: the /debug index is tailnet-only.
+	if dbg := kraWeb.DebugHandler(); dbg != nil {
+		dbg.URL("/debug/hap", "HomeKit state (shows pairing PIN)")
+		dbg.URL("/debug/eventbus", "Event bus")
+	}
 
 	webURL := fmt.Sprintf("http://%s", cfg.WebAddrPort().String())
 	if enableTailscale {

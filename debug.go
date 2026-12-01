@@ -13,12 +13,12 @@ import (
 	"github.com/brutella/hap/accessory"
 )
 
-// SetupDebugHandlers registers the HAP debug handler without using tsweb.Debugger to avoid pattern conflicts
+// SetupDebugHandlers registers /debug/hap. Handle, not the tailnet-only
+// DebugHandler, keeps it on the LAN listener too.
 func SetupDebugHandlers(kraWeb interface {
 	Handle(pattern string, handler http.Handler)
 }, hapManager *HAPManager,
 ) {
-	// Directly register the HAP debug endpoint
 	kraWeb.Handle("/debug/hap", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		debugInfo := hapManager.DebugInfo()
 		data, err := json.MarshalIndent(debugInfo, "", "  ")
