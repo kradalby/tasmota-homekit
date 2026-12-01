@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"os"
 
@@ -226,12 +227,11 @@ func validatePortRange(name string, port int) error {
 }
 
 func validateLogLevel(level string) error {
-	switch level {
-	case "debug", "info", "warn", "error":
-		return nil
-	default:
-		return fmt.Errorf("invalid log level %q, must be one of: debug, info, warn, error", level)
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(level)); err != nil {
+		return fmt.Errorf("invalid log level %q: %w", level, err)
 	}
+	return nil
 }
 
 func validateLogFormat(format string) error {
