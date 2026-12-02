@@ -18,6 +18,7 @@ import (
 	"github.com/chasefleming/elem-go/attrs"
 	"github.com/kradalby/kra/assets"
 	"github.com/kradalby/kra/htmx"
+	"github.com/kradalby/kra/htmxjs"
 	"github.com/kradalby/kra/web"
 	"tailscale.com/util/eventbus"
 
@@ -27,9 +28,6 @@ import (
 
 //go:embed assets
 var assetFS embed.FS
-
-// htmxJS is vendored so the LAN UI works without internet.
-const htmxJS = "htmx-4.0.2.min.js"
 
 type plugStateProvider interface {
 	Snapshot() map[string]struct {
@@ -111,6 +109,7 @@ func (ws *WebServer) registerRoutes(mux interface{ Handle(string, http.Handler) 
 	mux.Handle("/qrcode", http.HandlerFunc(ws.HandleQRCode))
 	mux.Handle("/debug/eventbus", http.HandlerFunc(ws.HandleEventBusDebug))
 	mux.Handle("GET /static/", ws.static.Handler())
+	mux.Handle("GET "+htmxjs.Prefix, htmxjs.Handler())
 }
 
 // LogEvent adds an event to the log
@@ -269,7 +268,7 @@ func (ws *WebServer) renderPage(title string, content elem.Node) string {
 			elem.Meta(attrs.Props{attrs.Name: "viewport", attrs.Content: "width=device-width, initial-scale=1"}),
 			elem.Title(attrs.Props{}, elem.Text(title)),
 			elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: ws.static.URL("style.css")}),
-			elem.Script(attrs.Props{attrs.Src: ws.static.URL(htmxJS)}),
+			htmxjs.Script(),
 			elem.Script(attrs.Props{attrs.Src: ws.static.URL("script.js")}),
 		),
 		elem.Body(attrs.Props{}, content),
