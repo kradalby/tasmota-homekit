@@ -7,7 +7,7 @@ require (
 	github.com/brutella/hap v0.0.35
 	github.com/chasefleming/elem-go v0.37.0
 	github.com/kradalby/homekit-qr v0.0.0-20251117145710-0ea350a04eaa
-	github.com/kradalby/kra v0.0.0-20261201202351-cabbf50dd1d8
+	github.com/kradalby/kra v0.0.0-20261202211653-cb93f2bd1b55
 	github.com/kradalby/tasmota-go v0.0.0-20260930190443-bffe9c7d80a5
 	github.com/mochi-mqtt/server/v2 v2.7.9
 	github.com/prometheus/client_golang v1.25.0

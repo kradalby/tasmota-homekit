@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kradalby/kra/golden"
+	"github.com/kradalby/kra/htmxjs"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/kradalby/tasmota-homekit/events"
@@ -184,7 +185,7 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/health", http.StatusOK, "application/json", `"status":"ok"`},
 		{http.MethodGet, "/qrcode", http.StatusOK, "text/plain", "00102003"},
 		{http.MethodGet, "/debug/eventbus", http.StatusOK, "text/html", "EventBus Debug"},
-		{http.MethodGet, "/static/" + htmxJS, http.StatusOK, "text/javascript", "htmx"},
+		{http.MethodGet, htmxjs.Prefix + "htmx.min.js", http.StatusOK, "text/javascript", "htmx"},
 		// The index refreshes every plug; a browser's favicon request or any
 		// other unknown path must not.
 		{http.MethodGet, "/favicon.ico", http.StatusNotFound, "", ""},
