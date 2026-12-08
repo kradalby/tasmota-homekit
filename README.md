@@ -386,4 +386,4 @@ See [TASMOTA_IMPLEMENTATION.md](./TASMOTA_IMPLEMENTATION.md) for the full implem
 
 ## License
 
-MIT
+EUPL-1.2. See [LICENSE](LICENSE).
