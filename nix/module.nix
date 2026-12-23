@@ -11,6 +11,7 @@ with lib;
 
 let
   cfg = config.services.tasmota-homekit;
+  portOf = addr: toInt (last (splitString ":" addr));
   hapDir = "${cfg.dataDir}/hap";
   tailscaleDir = "${cfg.dataDir}/tailscale";
 in
@@ -67,44 +68,22 @@ in
       description = "Group under which the service runs.";
     };
 
-    ports = {
-      hap = mkOption {
-        type = types.port;
-        default = 8080;
-        description = "Port for the HomeKit Accessory Protocol (HAP) server.";
-      };
-
-      web = mkOption {
-        type = types.port;
-        default = 8081;
-        description = "Port for the web interface.";
-      };
-
-      mqtt = mkOption {
-        type = types.port;
-        default = 1883;
-        description = "Port for the embedded MQTT broker.";
-      };
+    hapAddr = mkOption {
+      type = types.str;
+      default = "0.0.0.0:8080";
+      description = "Listen address (host:port) for the HomeKit Accessory Protocol (HAP) server.";
     };
 
-    bindAddresses = {
-      hap = mkOption {
-        type = types.str;
-        default = "0.0.0.0";
-        description = "Address to bind the HAP listener to.";
-      };
+    webAddr = mkOption {
+      type = types.str;
+      default = "0.0.0.0:8081";
+      description = "Listen address (host:port) for the web interface.";
+    };
 
-      web = mkOption {
-        type = types.str;
-        default = "0.0.0.0";
-        description = "Address to bind the web interface to.";
-      };
-
-      mqtt = mkOption {
-        type = types.str;
-        default = "0.0.0.0";
-        description = "Address to bind the embedded MQTT broker to.";
-      };
+    mqttAddr = mkOption {
+      type = types.str;
+      default = "0.0.0.0:1883";
+      description = "Listen address (host:port) for the embedded MQTT broker.";
     };
 
     dataDir = mkOption {
@@ -198,9 +177,9 @@ in
     (mkIf cfg.openFirewall {
       networking.firewall = {
         allowedTCPPorts = [
-          cfg.ports.hap
-          cfg.ports.web
-          cfg.ports.mqtt
+          (portOf cfg.hapAddr)
+          (portOf cfg.webAddr)
+          (portOf cfg.mqttAddr)
         ];
         allowedUDPPorts = [
           5353
@@ -212,12 +191,9 @@ in
       systemd.services.tasmota-homekit =
         let
           envVars = {
-            TASMOTA_HOMEKIT_HAP_ADDR = "${cfg.bindAddresses.hap}:${toString cfg.ports.hap}";
-            TASMOTA_HOMEKIT_WEB_ADDR = "${cfg.bindAddresses.web}:${toString cfg.ports.web}";
-            TASMOTA_HOMEKIT_MQTT_ADDR = "${cfg.bindAddresses.mqtt}:${toString cfg.ports.mqtt}";
-            TASMOTA_HOMEKIT_HAP_PORT = toString cfg.ports.hap;
-            TASMOTA_HOMEKIT_WEB_PORT = toString cfg.ports.web;
-            TASMOTA_HOMEKIT_MQTT_PORT = toString cfg.ports.mqtt;
+            TASMOTA_HOMEKIT_HAP_ADDR = cfg.hapAddr;
+            TASMOTA_HOMEKIT_WEB_ADDR = cfg.webAddr;
+            TASMOTA_HOMEKIT_MQTT_ADDR = cfg.mqttAddr;
             TASMOTA_HOMEKIT_HAP_PIN = cfg.hap.pin;
             TASMOTA_HOMEKIT_HAP_STORAGE_PATH = hapDir;
             TASMOTA_HOMEKIT_PLUGS_CONFIG = toString cfg.plugsConfig;

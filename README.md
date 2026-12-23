@@ -81,7 +81,7 @@ TASMOTA_HOMEKIT_PLUGS_CONFIG=./plugs.hujson
 
 For NixOS, convert that file into `/etc/tasmota-homekit/env` (or an agenix secret) and point `services.tasmota-homekit.environmentFile` at it so the module loads the same values that the CLI uses during development.
 
-See `.env.example` for the full list of options (`TASMOTA_HOMEKIT_{HAP,WEB,MQTT}_ADDR` all accept Go-style `addr:port` strings; if omitted, they fall back to the matching `*_BIND_ADDRESS` + `*_PORT` variables with defaults of `0.0.0.0` and `8080/8081/1883`).
+See `.env.example` for the full list of options (`TASMOTA_HOMEKIT_{HAP,WEB,MQTT}_ADDR` all accept Go-style `addr:port` strings, default `0.0.0.0` with port `8080`/`8081`/`1883`).
 
 ### Web Interface & Endpoints
 
@@ -191,7 +191,7 @@ The module can automatically open the required firewall ports when `openFirewall
 - Web port (default: 8081) - Web interface
 - MQTT port (default: 1883) - Embedded MQTT broker
 
-You can customize the ports using the `ports` option. Port values are automatically passed to the service via environment variables.
+Set `hapAddr`, `webAddr` and `mqttAddr` to change them.
 
 **Tailscale Integration:**
 
@@ -209,12 +209,9 @@ services.tasmota-homekit.enable             # Enable the service
 services.tasmota-homekit.package            # Package derivation (defaults to this flake's build)
 services.tasmota-homekit.environmentFile    # Path to file containing TASMOTA_HOMEKIT_* values
 services.tasmota-homekit.environment        # Attrset of extra TASMOTA_HOMEKIT_* overrides
-services.tasmota-homekit.ports.hap          # HAP port (default 8080)
-services.tasmota-homekit.ports.web          # Web UI port (default 8081)
-services.tasmota-homekit.ports.mqtt         # Embedded MQTT broker port (default 1883)
-services.tasmota-homekit.bindAddresses.hap  # IP for HAP listener (default 0.0.0.0)
-services.tasmota-homekit.bindAddresses.web  # IP for web listener (default 0.0.0.0)
-services.tasmota-homekit.bindAddresses.mqtt # IP for MQTT listener (default 0.0.0.0)
+services.tasmota-homekit.hapAddr            # HAP listen address (default 0.0.0.0:8080)
+services.tasmota-homekit.webAddr            # Web UI listen address (default 0.0.0.0:8081)
+services.tasmota-homekit.mqttAddr           # Embedded MQTT broker listen address (default 0.0.0.0:1883)
 services.tasmota-homekit.dataDir            # Base directory for persistent data (contains hap + tailscale)
 services.tasmota-homekit.hap.pin            # HomeKit PIN (8 digits)
 services.tasmota-homekit.plugsConfig        # HuJSON description of plugs

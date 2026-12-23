@@ -5,17 +5,13 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"strings"
 
 	env "github.com/Netflix/go-env"
 )
 
 const (
-	defaultBindAddress   = "0.0.0.0"
-	defaultHAPPort       = 8080
-	defaultWebPort       = 8081
-	defaultMQTTPort      = 1883
-	defaultMQTTBindLocal = "0.0.0.0"
-	defaultBridgeName    = "tasmota-homekit"
+	defaultBridgeName = "tasmota-homekit"
 )
 
 // Config holds all environment-driven configuration.
@@ -23,19 +19,13 @@ type Config struct {
 	// HomeKit listener configuration
 	HAPPin         string `env:"TASMOTA_HOMEKIT_HAP_PIN,default=00102003"`
 	HAPStoragePath string `env:"TASMOTA_HOMEKIT_HAP_STORAGE_PATH,default=./data/hap"`
-	HAPAddr        string `env:"TASMOTA_HOMEKIT_HAP_ADDR"`
-	HAPBindAddress string `env:"TASMOTA_HOMEKIT_HAP_BIND_ADDRESS,default=0.0.0.0"`
-	HAPPort        int    `env:"TASMOTA_HOMEKIT_HAP_PORT,default=8080"`
+	HAPAddr        string `env:"TASMOTA_HOMEKIT_HAP_ADDR,default=0.0.0.0:8080"`
 
 	// Web listener configuration
-	WebAddr        string `env:"TASMOTA_HOMEKIT_WEB_ADDR"`
-	WebBindAddress string `env:"TASMOTA_HOMEKIT_WEB_BIND_ADDRESS,default=0.0.0.0"`
-	WebPort        int    `env:"TASMOTA_HOMEKIT_WEB_PORT,default=8081"`
+	WebAddr string `env:"TASMOTA_HOMEKIT_WEB_ADDR,default=0.0.0.0:8081"`
 
 	// Embedded MQTT listener configuration
-	MQTTAddr        string `env:"TASMOTA_HOMEKIT_MQTT_ADDR"`
-	MQTTBindAddress string `env:"TASMOTA_HOMEKIT_MQTT_BIND_ADDRESS,default=0.0.0.0"`
-	MQTTPort        int    `env:"TASMOTA_HOMEKIT_MQTT_PORT,default=1883"`
+	MQTTAddr string `env:"TASMOTA_HOMEKIT_MQTT_ADDR,default=0.0.0.0:1883"`
 
 	// Tailscale configuration
 	BridgeName        string `env:"TASMOTA_HOMEKIT_BRIDGE_NAME"`
@@ -98,90 +88,40 @@ func (c *Config) Validate() error {
 }
 
 func (c *Config) parseListenerAddrs() error {
-	if c.HAPBindAddress == "" {
-		c.HAPBindAddress = defaultBindAddress
+	var err error
+	if c.hapAddr, err = parseListenAddr(c.HAPAddr); err != nil {
+		return fmt.Errorf("invalid HAP addr %q: %w", c.HAPAddr, err)
 	}
-	if c.HAPPort == 0 && !envVarSet("TASMOTA_HOMEKIT_HAP_PORT") {
-		c.HAPPort = defaultHAPPort
+	if c.webAddr, err = parseListenAddr(c.WebAddr); err != nil {
+		return fmt.Errorf("invalid web addr %q: %w", c.WebAddr, err)
 	}
-	if err := validatePortRange("HAP", c.HAPPort); err != nil {
-		return err
+	if c.mqttAddr, err = parseListenAddr(c.MQTTAddr); err != nil {
+		return fmt.Errorf("invalid MQTT addr %q: %w", c.MQTTAddr, err)
 	}
-	hapAddr := c.HAPAddr
-	if hapAddr == "" {
-		hapAddr = fmt.Sprintf("%s:%d", c.HAPBindAddress, c.HAPPort)
-	}
-	parsedHAP, err := netip.ParseAddrPort(hapAddr)
-	if err != nil {
-		return fmt.Errorf("invalid HAP addr %q: %w", hapAddr, err)
-	}
-	c.hapAddr = parsedHAP
-
-	if c.WebBindAddress == "" {
-		c.WebBindAddress = defaultBindAddress
-	}
-	if c.WebPort == 0 && !envVarSet("TASMOTA_HOMEKIT_WEB_PORT") {
-		c.WebPort = defaultWebPort
-	}
-	if err := validatePortRange("web", c.WebPort); err != nil {
-		return err
-	}
-	webAddr := c.WebAddr
-	if webAddr == "" {
-		webAddr = fmt.Sprintf("%s:%d", c.WebBindAddress, c.WebPort)
-	}
-	parsedWeb, err := netip.ParseAddrPort(webAddr)
-	if err != nil {
-		return fmt.Errorf("invalid web addr %q: %w", webAddr, err)
-	}
-	c.webAddr = parsedWeb
-
-	if c.MQTTBindAddress == "" {
-		c.MQTTBindAddress = defaultMQTTBindLocal
-	}
-	if c.MQTTPort == 0 && !envVarSet("TASMOTA_HOMEKIT_MQTT_PORT") {
-		c.MQTTPort = defaultMQTTPort
-	}
-	if err := validatePortRange("MQTT", c.MQTTPort); err != nil {
-		return err
-	}
-	mqttAddr := c.MQTTAddr
-	if mqttAddr == "" {
-		mqttAddr = fmt.Sprintf("%s:%d", c.MQTTBindAddress, c.MQTTPort)
-	}
-	parsedMQTT, err := netip.ParseAddrPort(mqttAddr)
-	if err != nil {
-		return fmt.Errorf("invalid MQTT addr %q: %w", mqttAddr, err)
-	}
-	c.mqttAddr = parsedMQTT
-
 	return nil
+}
+
+// parseListenAddr also takes the ":8081" form, which netip rejects.
+func parseListenAddr(addr string) (netip.AddrPort, error) {
+	if strings.HasPrefix(addr, ":") {
+		addr = "[::]" + addr
+	}
+	return netip.ParseAddrPort(addr)
 }
 
 // HAPAddrPort returns the parsed HAP listener address.
 func (c *Config) HAPAddrPort() netip.AddrPort {
-	c.ensureParsed()
 	return c.hapAddr
 }
 
 // WebAddrPort returns the parsed web listener address.
 func (c *Config) WebAddrPort() netip.AddrPort {
-	c.ensureParsed()
 	return c.webAddr
 }
 
 // MQTTAddrPort returns the parsed MQTT listener address.
 func (c *Config) MQTTAddrPort() netip.AddrPort {
-	c.ensureParsed()
 	return c.mqttAddr
-}
-
-func (c *Config) ensureParsed() {
-	if !c.hapAddr.IsValid() || !c.webAddr.IsValid() || !c.mqttAddr.IsValid() {
-		if err := c.parseListenerAddrs(); err != nil {
-			panic(fmt.Sprintf("failed to parse listener addresses: %v", err))
-		}
-	}
 }
 
 func (c *Config) applyNameDefaults() {
@@ -217,13 +157,6 @@ func (c *Config) SetListenerAddrsForTesting(hap, web, mqtt string) {
 	c.hapAddr = netip.MustParseAddrPort(hap)
 	c.webAddr = netip.MustParseAddrPort(web)
 	c.mqttAddr = netip.MustParseAddrPort(mqtt)
-}
-
-func validatePortRange(name string, port int) error {
-	if port < 1 || port > 65535 {
-		return fmt.Errorf("%s port must be between 1 and 65535, got %d", name, port)
-	}
-	return nil
 }
 
 func validateLogLevel(level string) error {

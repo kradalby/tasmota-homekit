@@ -27,7 +27,7 @@ The plug manager owns plug state (see README, "Architecture"). It merges MQTT re
 ### Environment variables (`TASMOTA_HOMEKIT_*`)
 
 - Required: `TASMOTA_HOMEKIT_PLUGS_CONFIG` (HuJSON path) and HAP secrets (`TASMOTA_HOMEKIT_HAP_PIN`, optional `TASMOTA_HOMEKIT_HAP_STORAGE_PATH`).
-- Listeners: prefer `TASMOTA_HOMEKIT_HAP_ADDR`, `TASMOTA_HOMEKIT_WEB_ADDR`, and `TASMOTA_HOMEKIT_MQTT_ADDR` (Go-style `addr:port`). When omitted, the runtime combines `TASMOTA_HOMEKIT_*_BIND_ADDRESS` (defaults `0.0.0.0`) with `TASMOTA_HOMEKIT_*_PORT` (defaults `8080/8081/1883`).
+- Listeners: `TASMOTA_HOMEKIT_HAP_ADDR`, `TASMOTA_HOMEKIT_WEB_ADDR`, and `TASMOTA_HOMEKIT_MQTT_ADDR` (Go-style `addr:port`), default `0.0.0.0` with port `8080`/`8081`/`1883`.
 - Logging: `TASMOTA_HOMEKIT_LOG_LEVEL`, `TASMOTA_HOMEKIT_LOG_FORMAT`.
 - Identity: `TASMOTA_HOMEKIT_BRIDGE_NAME` (defaults to the TS hostname) and Tailscale knobs `TASMOTA_HOMEKIT_TS_HOSTNAME`, `TASMOTA_HOMEKIT_TS_AUTHKEY`, `TASMOTA_HOMEKIT_TS_STATE_DIR` (usually injected through the module credential loader, defaulting to `./data/tailscale`).
 
@@ -44,7 +44,7 @@ Store the environment values in `/etc/tasmota-homekit/env` (or agenix) and refer
 `nixosModules.default` exposes:
 
 - `services.tasmota-homekit.{enable,package,environmentFile,environment}`.
-- `services.tasmota-homekit.ports.{hap,web,mqtt}`.
+- `services.tasmota-homekit.{hapAddr,webAddr,mqttAddr}`.
 - `services.tasmota-homekit.{dataDir}` and `hap.pin`.
 - `services.tasmota-homekit.plugsConfig`.
 - `services.tasmota-homekit.log.{level,format}`.
@@ -56,7 +56,7 @@ The module provisions the service user, persistent directories, strict systemd h
 
 ## Tailscale + web expectations
 
-- kra/web binds to `:TASMOTA_HOMEKIT_WEB_PORT` locally and optionally brings up a tailnet HTTPS endpoint.
+- kra/web binds to `TASMOTA_HOMEKIT_WEB_ADDR` locally and optionally brings up a tailnet HTTPS endpoint.
 - `/`, `/toggle/<plug>`, `/events`, `/health`, `/metrics`, `/qrcode` must remain in sync with `nefit-homekit` for troubleshooting and shared UI widgets.
 - SSE payloads stream plug state updates; keep payload format stable.
 
