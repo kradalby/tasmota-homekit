@@ -21,23 +21,23 @@ func TestLoadConfig(t *testing.T) {
 		{
 			name: "invalid HAP port",
 			env: map[string]string{
-				"TASMOTA_HOMEKIT_HAP_PORT": "70000",
+				"TASMOTA_HOMEKIT_HAP_ADDR": "0.0.0.0:70000",
 			},
-			errMsg: "HAP port must be between",
+			errMsg: "invalid HAP addr",
 		},
 		{
-			name: "invalid web port",
+			name: "web addr without port",
 			env: map[string]string{
-				"TASMOTA_HOMEKIT_WEB_PORT": "0",
+				"TASMOTA_HOMEKIT_WEB_ADDR": "0.0.0.0",
 			},
-			errMsg: "web port must be between",
+			errMsg: "invalid web addr",
 		},
 		{
 			name: "invalid MQTT port",
 			env: map[string]string{
-				"TASMOTA_HOMEKIT_MQTT_PORT": "70000",
+				"TASMOTA_HOMEKIT_MQTT_ADDR": "0.0.0.0:70000",
 			},
-			errMsg: "MQTT port must be between",
+			errMsg: "invalid MQTT addr",
 		},
 		{
 			name: "invalid log level",
@@ -169,7 +169,7 @@ func TestAddressOverrides(t *testing.T) {
 
 	t.Setenv("TASMOTA_HOMEKIT_HAP_ADDR", "127.0.0.1:9000")
 	t.Setenv("TASMOTA_HOMEKIT_WEB_ADDR", "[::1]:9999")
-	t.Setenv("TASMOTA_HOMEKIT_MQTT_ADDR", "10.0.0.5:18830")
+	t.Setenv("TASMOTA_HOMEKIT_MQTT_ADDR", ":18830")
 
 	cfg, err := Load()
 	if err != nil {
@@ -182,8 +182,8 @@ func TestAddressOverrides(t *testing.T) {
 	if cfg.WebAddrPort().String() != "[::1]:9999" {
 		t.Errorf("Web addr = %s, want [::1]:9999", cfg.WebAddrPort())
 	}
-	if cfg.MQTTAddrPort().String() != "10.0.0.5:18830" {
-		t.Errorf("MQTT addr = %s, want 10.0.0.5:18830", cfg.MQTTAddrPort())
+	if cfg.MQTTAddrPort().String() != "[::]:18830" {
+		t.Errorf("MQTT addr = %s, want [::]:18830", cfg.MQTTAddrPort())
 	}
 }
 
