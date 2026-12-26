@@ -229,13 +229,8 @@ Use the module options instead of ad-hoc environment variables so deployments st
 
 ## Continuous Integration
 
-`.github/workflows/ci.yml` enforces the same workflow used locally:
-
-- `go test -v ./...` with coverage on Linux and macOS
-- `go test -race ./...`
-- `golangci-lint run ./...`
-- `nix build .#tasmota-homekit`
-- `nix flake check` followed by the module smoke test
+`.github/workflows/ci.yml` builds every flake check, package and dev shell for x86_64 and
+aarch64 Linux, with [kranix](https://github.com/kradalby/kranix#ci)'s shared workflow.
 
 Run the flake apps (`nix run .#test`, `nix run .#test-race`, `nix run .#lint`, `nix flake check`) before pushing so GitHub Actions stays green.
 
