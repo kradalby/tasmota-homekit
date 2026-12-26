@@ -28,7 +28,7 @@ nix flake check
 - Listener env vars mirror `nefit-homekit`: prefer `TASMOTA_HOMEKIT_{HAP,WEB,MQTT}_ADDR` Go-style bindings so tests/docs stay aligned with the module’s `hapAddr`, `webAddr` and `mqttAddr` options.
 - Dev servers must advertise distinct names: set `TASMOTA_HOMEKIT_BRIDGE_NAME` and `TASMOTA_HOMEKIT_TS_HOSTNAME` to a `*-dev` variant so they never collide with production HomeKit/Tailscale identities.
 - Web routes must match `nefit-homekit`: `/`, `/toggle/<plug>`, `/events`, `/health`, `/metrics`, `/qrcode`, `/debug/eventbus`, `/static/` (kra/assets), `/_kra/htmxjs/` (htmx 4 from kra). `/events` now streams JSON `StateUpdateEvent` payloads; keep the SSE tests and elem-go UI in sync.
-- CI (`.github/workflows/ci.yml`) runs tests (Linux/macOS, coverage + race), golangci-lint, `nix build`, `nix flake check`, and a NixOS module eval. Match these locally before pushing.
+- CI (`.github/workflows/ci.yml`) builds every flake check, package and dev shell on Linux. `nix flake check` runs the same checks locally.
 - Flake apps: `nix run .#test`, `nix run .#test-race`, `nix run .#lint`, `nix run .#coverage`; use these instead of ad-hoc scripts.
 
 ## Expectations

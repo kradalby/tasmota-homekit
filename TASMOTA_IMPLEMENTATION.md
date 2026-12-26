@@ -66,7 +66,7 @@ The module provisions the service user, persistent directories, strict systemd h
 - `nix run .#test-race` must pass on Linux/macOS.
 - `nix run .#lint` wraps golangci-lint and enforces slog-only logging plus the repo rule of keeping packages at the root.
 - `nix flake check` builds the package for default systems and evaluates the module.
-- `ci.yml` also evaluates a NixOS import that enables the service with a dummy plug to catch option regressions.
+- CI builds every flake check, including the module's VM test, to catch option regressions.
 
 ## Current status / hand-off notes
 
