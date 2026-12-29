@@ -2,7 +2,6 @@ package tasmotahomekit
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -204,53 +203,12 @@ func Main() {
 	hapManager.SetServer(hapServer)
 	hapManager.SetStore(fsStore)
 
-	hapStatusClient, err := eventBus.Client(events.ClientHAP)
-	if err != nil {
-		slog.Error("Failed to get HAP client", "error", err)
-		os.Exit(1)
-	}
-	hapComponent := string(events.ClientHAP)
-	eventBus.PublishConnectionStatus(hapStatusClient, events.ConnectionStatusEvent{
-		Timestamp: time.Now(),
-		Component: hapComponent,
-		Status:    events.ConnectionStatusConnecting,
-	})
-
-	go func() {
-		slog.Info(
-			"Starting HomeKit server",
-			"addr", cfg.HAPAddrPort().String(),
-			"pin", cfg.HAPPin,
-		)
-		eventBus.PublishConnectionStatus(hapStatusClient, events.ConnectionStatusEvent{
-			Timestamp: time.Now(),
-			Component: hapComponent,
-			Status:    events.ConnectionStatusConnected,
-		})
-		if err := hapServer.ListenAndServe(ctx); err != nil {
-			if errors.Is(err, context.Canceled) {
-				eventBus.PublishConnectionStatus(hapStatusClient, events.ConnectionStatusEvent{
-					Timestamp: time.Now(),
-					Component: hapComponent,
-					Status:    events.ConnectionStatusDisconnected,
-				})
-			} else {
-				eventBus.PublishConnectionStatus(hapStatusClient, events.ConnectionStatusEvent{
-					Timestamp: time.Now(),
-					Component: hapComponent,
-					Status:    events.ConnectionStatusFailed,
-					Error:     err.Error(),
-				})
-				slog.Error("HAP server error", "error", err)
-			}
-			return
-		}
-		eventBus.PublishConnectionStatus(hapStatusClient, events.ConnectionStatusEvent{
-			Timestamp: time.Now(),
-			Component: hapComponent,
-			Status:    events.ConnectionStatusDisconnected,
-		})
-	}()
+	slog.Info(
+		"Starting HomeKit server",
+		"addr", cfg.HAPAddrPort().String(),
+		"pin", cfg.HAPPin,
+	)
+	hapManager.Serve(ctx, hapServer.ListenAndServe)
 
 	fmt.Printf("HomeKit bridge ready - pair with PIN: %s\n\n", cfg.HAPPin)
 
@@ -318,6 +276,9 @@ func Main() {
 	// Before all else: a request in flight still uses the rest.
 	slog.Info("Stopping web server...")
 	webServer.Close()
+
+	slog.Info("Stopping HomeKit server...")
+	hapManager.WaitServed()
 
 	slog.Info("Stopping MQTT broker...")
 	if err := mqttServer.Close(); err != nil {

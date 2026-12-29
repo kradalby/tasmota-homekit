@@ -2,8 +2,10 @@ package tasmotahomekit
 
 import (
 	"context"
+	"errors"
 	"hash/fnv"
 	"log/slog"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -104,6 +106,9 @@ type HAPManager struct {
 	// Runtime info
 	server *hap.Server
 	store  hap.Store
+
+	// served is closed once the HAP server has stopped.
+	served chan struct{}
 
 	// Stats
 	incomingCommands atomic.Uint64
@@ -311,6 +316,45 @@ func (hm *HAPManager) send(plugID string, on bool) {
 		if _, state, ok := hm.manager.Plug(plugID); ok {
 			hm.accessories[plugID].SetOn(state.On)
 		}
+	})
+}
+
+// Serve runs the HAP server's listenAndServe in the background until ctx ends.
+func (hm *HAPManager) Serve(ctx context.Context, listenAndServe func(context.Context) error) {
+	hm.publishConnectionStatus(events.ConnectionStatusConnecting, "")
+
+	hm.served = make(chan struct{})
+	go func() {
+		defer close(hm.served)
+
+		hm.publishConnectionStatus(events.ConnectionStatusConnected, "")
+		// hap returns ErrServerClosed when ctx ends.
+		if err := listenAndServe(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			hm.publishConnectionStatus(events.ConnectionStatusFailed, err.Error())
+			slog.Error("HAP server error", "error", err)
+			return
+		}
+		hm.publishConnectionStatus(events.ConnectionStatusDisconnected, "")
+	}()
+}
+
+// WaitServed waits for the HAP server to stop, which includes the mDNS goodbye:
+// without it HomeKit clients keep a stale record of the bridge. End the context
+// given to Serve first.
+func (hm *HAPManager) WaitServed() {
+	select {
+	case <-hm.served:
+	case <-time.After(stopTimeout):
+		slog.Warn("HAP server did not stop in time", "timeout", stopTimeout)
+	}
+}
+
+func (hm *HAPManager) publishConnectionStatus(status events.ConnectionStatus, errMsg string) {
+	hm.eventBus.PublishConnectionStatus(hm.eventClient, events.ConnectionStatusEvent{
+		Timestamp: time.Now(),
+		Component: string(events.ClientHAP),
+		Status:    status,
+		Error:     errMsg,
 	})
 }
 
