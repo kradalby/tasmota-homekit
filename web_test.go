@@ -1,6 +1,7 @@
 package tasmotahomekit
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/kradalby/kra/golden"
 	"github.com/kradalby/kra/htmxjs"
+	"github.com/kradalby/kra/web"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/kradalby/tasmota-homekit/events"
@@ -610,5 +613,146 @@ func TestCloseWhileSSEConnected(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("HandleSSE did not return after Close")
+	}
+}
+
+// serveKraweb gives ws a real server on a free loopback port and returns the
+// address.
+func serveKraweb(t *testing.T, ws *WebServer) string {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("finding a free port: %v", err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatalf("releasing the port: %v", err)
+	}
+
+	ws.kraweb, err = web.NewServer(web.ServerConfig{LocalAddr: addr}, web.WithLogger(slog.New(slog.DiscardHandler)))
+	if err != nil {
+		t.Fatalf("web.NewServer() error = %v", err)
+	}
+	ws.registerRoutes(ws.kraweb)
+
+	return addr
+}
+
+// Main tears down what the handlers use as soon as Close returns.
+func TestCloseWaitsForRequestInFlight(t *testing.T) {
+	ws, _, _, _ := newTestWebServer(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	ws.controller = &mockPlugController{setPowerFunc: func(context.Context, string, bool) error {
+		close(entered)
+		<-release
+		return nil
+	}}
+	addr := serveKraweb(t, ws)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ws.Start(ctx)
+
+	// Retried until the listener is up.
+	var conn net.Conn
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		var err error
+		if conn, err = net.Dial("tcp", addr); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("web server did not start: %v", err)
+		}
+	}
+	defer func() { _ = conn.Close() }()
+
+	if _, err := fmt.Fprintf(conn, "POST /toggle/plug-1?action=on HTTP/1.1\r\nHost: test\r\nHX-Request: true\r\n\r\n"); err != nil {
+		t.Fatalf("sending the request: %v", err)
+	}
+	<-entered
+
+	cancel()
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		ws.Close()
+	}()
+
+	select {
+	case <-closed:
+		t.Error("Close returned with a request in flight")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("request in flight got no answer: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusOK)
+	}
+
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Error("Close did not return once the request was done")
+	}
+}
+
+// A server that failed to start must not hold the stop.
+func TestCloseAfterListenError(t *testing.T) {
+	ws, _, _, _ := newTestWebServer(t)
+	addr := serveKraweb(t, ws)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatalf("taking the port: %v", err)
+	}
+	defer func() { _ = ln.Close() }()
+
+	ws.Start(t.Context())
+
+	start := time.Now()
+	ws.Close()
+	if took := time.Since(start); took >= stopTimeout {
+		t.Errorf("Close took %v", took)
+	}
+}
+
+func TestCloseGivesUpOnWedgedServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ws, _, _, _ := newTestWebServer(t)
+		ws.served = make(chan struct{})
+
+		start := time.Now()
+		ws.Close()
+		if took := time.Since(start); took != stopTimeout {
+			t.Errorf("Close took %v, want %v", took, stopTimeout)
+		}
+	})
+}
+
+// kra's drain does not cancel requests, so a stream that outlives the service
+// context holds every stop for the whole drain.
+func TestSSEEndsWithServiceContext(t *testing.T) {
+	ws, _, _, _ := newTestWebServer(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	ws.Start(ctx)
+	cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		req := httptest.NewRequest(http.MethodGet, "/events", nil)
+		ws.HandleSSE(&flushRecorder{ResponseRecorder: httptest.NewRecorder()}, req)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("HandleSSE outlived the service context")
 	}
 }
