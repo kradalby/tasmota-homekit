@@ -42,6 +42,10 @@ type PlugController interface {
 	RefreshAll(ctx context.Context)
 }
 
+// stopTimeout bounds Close, so that a wedged server cannot hold the stop. It
+// leaves room for kra's drain and for the tailnet node to close.
+const stopTimeout = 10 * time.Second
+
 // WebServer manages the web UI
 type WebServer struct {
 	logger           *slog.Logger
@@ -65,6 +69,12 @@ type WebServer struct {
 	// done is closed by Close to wake handlers that outlive the server.
 	done      chan struct{}
 	closeOnce sync.Once
+
+	// served is closed once the server has drained; nil if none was started.
+	served chan struct{}
+
+	// ctx is the one given to Start; streams end with it.
+	ctx context.Context
 }
 
 // NewWebServer creates a new web server
@@ -95,6 +105,7 @@ func NewWebServer(logger *slog.Logger, plugProvider plugStateProvider, controlle
 		qrCode:           qrCode,
 		static:           static,
 		done:             make(chan struct{}),
+		ctx:              context.Background(),
 	}
 }
 
@@ -143,14 +154,19 @@ func (ws *WebServer) recentEvents(n int) []string {
 }
 
 func (ws *WebServer) Start(ctx context.Context) {
+	ws.ctx = ctx
 	go ws.processStateChanges(ctx)
 	go ws.processConnectionStatuses(ctx)
 	ws.publishConnectionStatus(events.ConnectionStatusConnecting, "")
 
+	if ws.kraweb == nil {
+		return
+	}
+
+	ws.served = make(chan struct{})
 	go func() {
-		if ws.kraweb == nil {
-			return
-		}
+		defer close(ws.served)
+
 		ws.logger.Info("Starting web interface")
 		ws.publishConnectionStatus(events.ConnectionStatusConnected, "")
 		if err := ws.kraweb.ListenAndServe(ctx); err != nil {
@@ -166,9 +182,20 @@ func (ws *WebServer) Start(ctx context.Context) {
 	}()
 }
 
+// Close waits for the requests in flight, then releases what the handlers use.
+// End the context given to Start first: that is what stops the server.
 func (ws *WebServer) Close() {
 	ws.closeOnce.Do(func() {
 		close(ws.done)
+
+		if ws.served != nil {
+			select {
+			case <-ws.served:
+			case <-time.After(stopTimeout):
+				ws.logger.Warn("Web server did not stop in time", slog.Duration("timeout", stopTimeout))
+			}
+		}
+
 		ws.stateSubscriber.Close()
 		ws.statusSubscriber.Close()
 
@@ -677,6 +704,8 @@ func (ws *WebServer) HandleSSE(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-ws.done:
+			return
+		case <-ws.ctx.Done():
 			return
 		}
 	}
